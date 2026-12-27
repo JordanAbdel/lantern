@@ -1,0 +1,73 @@
+name: Lantern
+options:
+  bundleIdPrefix: com.jordanabdel
+  deploymentTarget: { macOS: "26.0" }
+  createIntermediateGroups: true
+packages:
+  HubCore: { path: .. }
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    ARCHS: arm64
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    GENERATE_INFOPLIST_FILE: YES
+    ENABLE_HARDENED_RUNTIME: YES
+    INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+    INFOPLIST_KEY_NSHumanReadableCopyright: Copyright © 2026 Jordan Abdel. MIT licence.
+    # From Apps/signing.local, through Scripts/apps.sh. A real certificate lets macOS keep permissions between builds.
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "${LANTERN_SIGN}"
+    DEVELOPMENT_TEAM: "${LANTERN_TEAM}"
+targets:
+  # The one app people open. The launcher is inside it, and starts with it.
+  Lantern:
+    type: application
+    platform: macOS
+    sources: [Hub, Shared]
+    dependencies:
+      - package: HubCore
+      - target: Launcher
+        embed: true
+        codeSign: true
+        copy: { destination: wrapper, subpath: Contents/Library/LoginItems }
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jordanabdel.hub
+        ASSETCATALOG_COMPILER_APPICON_NAME: Lantern
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    # Both halves carry hubd, so either can start it. Scripts/apps.sh builds hubd first.
+    postBuildScripts: &embed
+      - name: Embed hubd
+        basedOnDependencyAnalysis: false
+        script: |
+          mkdir -p "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers"
+          cp "$SRCROOT/../.build/release/hubd" "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers/hubd"
+          codesign --force --options runtime --identifier com.jordanabdel.hub.hubd --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers/hubd"
+  Launcher:
+    type: application
+    platform: macOS
+    productName: Lantern Launcher
+    sources: [Launcher, Shared]
+    # Made by XcodeGen. Lets a bookmark in a browser hand over the page's address.
+    info:
+      path: Launcher-Info.plist
+      properties:
+        CFBundleURLTypes: [{ CFBundleURLName: com.jordanabdel.hub.save, CFBundleURLSchemes: [hub-save] }]
+    dependencies: [{ package: HubCore }]
+    settings:
+      base:
+        PRODUCT_NAME: Lantern Launcher
+        PRODUCT_MODULE_NAME: Launcher
+        PRODUCT_BUNDLE_IDENTIFIER: com.jordanabdel.hub.launcher
+        INFOPLIST_KEY_LSUIElement: YES
+        INFOPLIST_KEY_NSDocumentsFolderUsageDescription: Lets the launcher find your files by name.
+        INFOPLIST_KEY_NSDownloadsFolderUsageDescription: Lets the launcher find your files by name.
+        INFOPLIST_KEY_NSDesktopFolderUsageDescription: Lets the launcher find your files by name.
+        ASSETCATALOG_COMPILER_APPICON_NAME: Lantern
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    postBuildScripts: *embed
+schemes:
+  Lantern: { build: { targets: { Lantern: all } }, run: { config: Release } }

@@ -1,0 +1,9 @@
+.build/
+build/
+DerivedData/
+*.xcodeproj/
+.DS_Store
+Apps/*-Info.plist
+Apps/signing.local
+reference/*
+!reference/README.md
